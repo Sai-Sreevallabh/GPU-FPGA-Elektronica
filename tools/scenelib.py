@@ -9,6 +9,7 @@ x y z u v are Q16.16 integers (65536 = 1.0), r g b are 0..255.
 Lines starting with '#' and blank lines are ignored.
 """
 
+import os
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -164,6 +165,9 @@ def read_ppm(path):
 
 
 def write_ppm(path, w, h, px):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)  # create out/ etc. if missing
     with open(path, "wb") as f:
         f.write(f"P6\n{w} {h}\n255\n".encode())
         f.write(bytes(c for p in px for c in p))

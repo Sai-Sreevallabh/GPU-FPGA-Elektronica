@@ -21,7 +21,8 @@ marked ASSUMED is not pinned down in the doc yet and has a command-line switch:
   - Depth: z interpolated with the same weights; smaller z is closer. ASSUMED --closer
     Equal z: the earlier triangle stays (strict comparison).
 
-usage: python3 tools/ref_render.py scenes/01_rgb_triangle.scene -o out/01_ref.ppm
+usage: python3 tools/ref_render.py scenes/01_rgb_triangle.scene -o out/01_ref.ppm [--show]
+Also writes out/01_ref.png (2x size) for viewing; --show opens it.
 """
 
 import argparse
@@ -29,7 +30,7 @@ import math
 import sys
 from fractions import Fraction
 
-from scenelib import SceneError, parse_scene, to_screen, transform, write_ppm
+from scenelib import SceneError, open_image, parse_scene, to_screen, transform, write_ppm
 
 
 def lcm_den(*fracs):
@@ -136,6 +137,7 @@ def main():
     ap.add_argument("--front", choices=["ccw", "cw"], default="ccw")
     ap.add_argument("--colour", choices=["round", "floor"], default="round")
     ap.add_argument("--closer", choices=["smaller", "larger"], default="smaller")
+    ap.add_argument("--show", action="store_true", help="open the image when done")
     args = ap.parse_args()
     try:
         sc = parse_scene(args.scene)
@@ -143,8 +145,11 @@ def main():
         print(f"ERROR: {e}")
         return 1
     fb, stats = render(sc, args.front, args.colour, args.closer)
-    write_ppm(args.out, sc.width, sc.height, fb)
-    print(f"wrote {args.out}  " + "  ".join(f"{k}={v}" for k, v in stats.items()))
+    png = write_ppm(args.out, sc.width, sc.height, fb)
+    print(f"wrote {args.out} and {png}")
+    print("  " + "  ".join(f"{k}={v}" for k, v in stats.items()))
+    if args.show:
+        open_image(png)
     return 0
 
 

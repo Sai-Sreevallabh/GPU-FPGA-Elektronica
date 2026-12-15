@@ -10,6 +10,10 @@ Lines starting with '#' and blank lines are ignored.
 """
 
 import os
+import struct
+import subprocess
+import sys
+import zlib
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -165,9 +169,43 @@ def read_ppm(path):
 
 
 def write_ppm(path, w, h, px):
+    """Write a P6 PPM, and a .png copy next to it (Windows can't open .ppm by default).
+    Returns the path of the .png."""
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)  # create out/ etc. if missing
     with open(path, "wb") as f:
         f.write(f"P6\n{w} {h}\n255\n".encode())
         f.write(bytes(c for p in px for c in p))
+    png = os.path.splitext(path)[0] + ".png"
+    write_png(png, w, h, px)
+    return png
+
+
+def write_png(path, w, h, px, scale=2):
+    """Write an RGB PNG using only the standard library. Each pixel is drawn as a
+    scale x scale block so the small 320x240 images are easier to look at."""
+    rows = []
+    for y in range(h):
+        line = bytes(c for x in range(w) for c in px[y * w + x] * scale)
+        rows.extend([b"\x00" + line] * scale)   # filter byte 0, then the row
+    raw = b"".join(rows)
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data +
+                struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w * scale, h * scale, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def open_image(path):
+    """Open a file in the system's default image viewer."""
+    if sys.platform.startswith("win"):
+        os.startfile(path)  # noqa: only exists on Windows
+    elif sys.platform == "darwin":
+        subprocess.run(["open", path])
+    else:
+        subprocess.run(["xdg-open", path])

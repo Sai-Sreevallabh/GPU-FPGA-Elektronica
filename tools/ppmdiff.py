@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two PPM images: count differing pixels and write a diff image.
 
-usage: python3 tools/ppmdiff.py a.ppm b.ppm [-o diff.ppm] [--tol N] [--rgb565]
+usage: python3 tools/ppmdiff.py a.ppm b.ppm [-o diff.ppm] [--tol N] [--rgb565] [--show]
 
   --tol N     pixels whose channels all differ by <= N count as equal (default 0)
   --rgb565    reduce both images to RGB565 and expand back to 8 bits first, the way
@@ -9,14 +9,14 @@ usage: python3 tools/ppmdiff.py a.ppm b.ppm [-o diff.ppm] [--tol N] [--rgb565]
               bits). Use this when comparing the golden model's 8-bit output with an
               image read back from the RTL framebuffer.
 
-Diff image: differing pixels in bright red, matching pixels as a dimmed grey copy of a.ppm.
+Diff image (.ppm plus a .png copy; --show opens it): differing pixels in bright red, matching pixels as a dimmed grey copy of a.ppm.
 Exit code: 0 if the images match, 1 if they differ, 2 on error (e.g. size mismatch).
 """
 
 import argparse
 import sys
 
-from scenelib import read_ppm, write_ppm
+from scenelib import open_image, read_ppm, write_ppm
 
 
 def to565(p):
@@ -32,6 +32,7 @@ def main():
     ap.add_argument("-o", "--out", help="write a diff image here")
     ap.add_argument("--tol", type=int, default=0)
     ap.add_argument("--rgb565", action="store_true")
+    ap.add_argument("--show", action="store_true", help="open the diff image when done")
     args = ap.parse_args()
 
     try:
@@ -70,8 +71,10 @@ def main():
         print(f"differences inside x {x0}..{x1}, y {y0}..{y1}; first few:")
         print("\n".join(first))
     if args.out:
-        write_ppm(args.out, wa, ha, diff_img)
-        print(f"diff image: {args.out}")
+        png = write_ppm(args.out, wa, ha, diff_img)
+        print(f"diff image: {args.out} and {png}")
+        if args.show:
+            open_image(png)
     return 1 if ndiff else 0
 
 

@@ -1,14 +1,12 @@
-# Scene 01: single triangle, pure R / G / B corners, Gouraud blend
-# Identity MVP -> x,y are NDC directly (x=-1 left, x=+1 right, y=+1 top, y=-1 bottom)
-# Every vertex sits exactly on a pixel centre of the 320x240 screen:
-#   x_ndc = (2i+1)/320 - 1 ,  y_ndc = 1 - (2j+1)/240
-# Winding: counter-clockwise in NDC (y up) = front-facing (assumed, confirm with team)
+# Scene 01: one triangle with pure red, green and blue corners (Gouraud blend).
+# Identity MVP: x,y are NDC directly (x=-1 left, x=+1 right, y=+1 top, y=-1 bottom).
+# Vertex comments give the screen pixel whose centre the vertex sits on (320x240).
+# Front-facing = counter-clockwise in NDC (assumed). Smaller z = closer (assumed).
+# Background (CLEAR) is 40 40 40 in every scene.
 #
-# Expected image:
-#   - background 40 40 40 everywhere outside the triangle
-#   - inside: r+g+b = 255 (+/- rounding) for every pixel
-#   - blue is constant along each row: b = 255*(217-j)/195
-#   - roughly 24.7k-24.9k pixels drawn
+# Tests: basic rasterisation and colour interpolation.
+# Expected: smooth blend; r+g+b = 255 in every drawn pixel; blue constant along each row,
+# b = 255*(217-row)/195; 24705 pixels drawn (reference renderer).
 RES 320 240
 CLEAR 40 40 40
 MVP
@@ -17,9 +15,10 @@ MVP
 0 0 65536 0
 0 0 0 65536
 TRIS 1
-# v0 red   : pixel (32,217)  ndc (-0.796875, -0.8125)  z=0.5
+# --- triangle 0: front-facing RGB
+# red: pixel (32,217), z=0.5, rgb (255, 0, 0)
 -52224 -53248 32768 0 0 255 0 0
-# v1 green : pixel (287,217) ndc ( 0.796875, -0.8125)  z=0.5
+# green: pixel (287,217), z=0.5, rgb (0, 255, 0)
 52224 -53248 32768 0 0 0 255 0
-# v2 blue  : pixel (157,22)  ndc (-0.015625,  0.8125)  z=0.5
+# blue: pixel (157,22), z=0.5, rgb (0, 0, 255)
 -1024 53248 32768 0 0 0 0 255

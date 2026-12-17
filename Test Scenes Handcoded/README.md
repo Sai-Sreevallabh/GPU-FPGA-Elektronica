@@ -27,9 +27,10 @@ for each one (from `tools/ref_render.py`).
 | `04a_same_depth_A_first` | Equal depth: earlier triangle stays | Overlap green |
 | `04b_same_depth_B_first` | Same, order swapped | Overlap magenta |
 | `05_back_facing` | Back-face culling | Only the small white control triangle |
-| `06a_zero_area` | Zero-area triangles dropped | Only the small white control triangle |
+| `06a_zero_area` | Zero-area triangles culled | Only the small white control triangle |
 | `06b_thin_sliver` | Precision on a tiny-area triangle | Dotted diagonal line, 46 pixels |
 | `07_off_left_top` | Clamping at the left/top screen edges | Triangle cut cleanly at the borders |
+| `08_near_plane` | Near-plane drop (z < 0) | Only the small white control triangle |
 
 Assumed conventions (not yet fixed in the doc): front-facing = counter-clockwise in NDC,
 smaller z = closer, colours rounded to nearest.
@@ -123,7 +124,7 @@ What it does:
 4. For each triangle, prints:
    - the **area** in square pixels;
    - the **winding** (CCW/CW in NDC), and so `front-facing`, `BACK-FACING (should be culled)`,
-     or `ZERO AREA (should be dropped)`;
+     or `ZERO AREA (should be culled)`;
    - the **bounding box** in screen pixels;
    - `extends beyond the screen, must be clamped` or `entirely off-screen` where that applies.
 
@@ -150,12 +151,12 @@ It follows the pipeline in the project doc, using exact fractions and whole numb
 1. **Start** with every pixel set to the clear colour and every depth empty.
 2. **For each triangle, in file order:**
    1. **MVP and divide by w.**
-   2. **Near/far:** if any vertex has w <= 0 or z outside [0, 1], drop the triangle (`dropped_clip`).
+   2. **Near/far:** if any vertex has w <= 0 or z outside [0, 1], drop the triangle (`dropped`: out of frame).
    3. **Viewport:** convert to screen coordinates.
    4. **Scale to whole numbers:** multiply all coordinates by a common factor so vertices and
       pixel centres are integers. From here on there is no rounding.
-   5. **Twice the signed area** from the edge function. If it's 0, drop the triangle
-      (`dropped_zero_area`). If the winding is the back face, cull it (`culled_back`).
+   5. **Twice the signed area** from the edge function. If it's 0, cull the triangle
+      (`culled_zero_area`). If the winding is the back face, cull it (`culled_back`).
    6. **Reorder the vertices** so all three edge values are positive inside, keeping each
       vertex's colour and z with it.
    7. **Mark top/left edges:** a horizontal edge is "top" if the triangle is below it;
@@ -170,7 +171,7 @@ It follows the pipeline in the project doc, using exact fractions and whole numb
       rounding in the whole renderer.**
 4. **Write** the `.ppm` and `.png`, and print counters matching the hardware counters in the doc:
    ```
-   tris_in=2  dropped_clip=0  dropped_zero_area=0  culled_back=1  rasterised=1  pixels_written=435
+   tris_in=2  dropped=0  culled_zero_area=0  culled_back=1  rasterised=1  pixels_written=435
    ```
 
 Options, for rules the doc hasn't settled yet:
@@ -187,7 +188,7 @@ Options, for rules the doc hasn't settled yet:
 - **Exact**, so any pixel can be checked by hand. Pixel (157, 100) of scene 01 has
   weights 52/255, 10/51 and 3/5, giving exactly (52, 50, 153).
 - **The counters** check some scenes with one number: 05 gives `culled_back=1`,
-  06a gives `dropped_zero_area=2`.
+  06a gives `culled_zero_area=2`, 08 gives `dropped=2`.
 
 **Limits:**
 - It follows one reading of the doc plus the three default assumptions above.

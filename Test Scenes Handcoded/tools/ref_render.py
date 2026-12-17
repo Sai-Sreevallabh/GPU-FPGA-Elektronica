@@ -9,11 +9,12 @@ rounding differences.
 Conventions, taken from the project doc (Architecture + Interfaces). Anything
 marked ASSUMED is not pinned down in the doc yet and has a command-line switch:
   - MVP applied to (x, y, z, 1), then divide by w.
-  - Near/far: a triangle with any vertex z outside [0, 1] (or w <= 0) is dropped.
+  - Near/far: a triangle with any vertex z outside [0, 1] (or w <= 0) is DROPPED
+    (out of frame, perspective divide stage).
   - Viewport: x=-1 left edge, x=+1 right edge, y=+1 top, y=-1 bottom.
     Pixel (i, j) is sampled at its centre (i + 1/2, j + 1/2).       ASSUMED
-  - Zero-area triangles are dropped.
-  - Back faces are culled; front = counter-clockwise in NDC.        ASSUMED  --front
+  - Zero-area triangles are CULLED (triangle setup).
+  - Back faces are CULLED (triangle setup); front = counter-clockwise in NDC.        ASSUMED  --front
   - Pixel exactly on an edge belongs to the triangle only if that edge is a
     top edge (horizontal, interior below) or a left edge (interior to its right).
   - Gouraud: colour = sum of barycentric weight * vertex colour,
@@ -44,13 +45,13 @@ def render(sc, front="ccw", colour="round", closer="smaller"):
     W, H = sc.width, sc.height
     fb = [sc.clear] * (W * H)
     zbuf = [None] * (W * H)
-    stats = dict(tris_in=len(sc.tris), dropped_clip=0, dropped_zero_area=0,
+    stats = dict(tris_in=len(sc.tris), dropped=0, culled_zero_area=0,
                  culled_back=0, rasterised=0, pixels_written=0)
 
     for tri in sc.tris:
         ndc = [transform(sc, v) for v in tri]
         if any(p is None or p[3] <= 0 or not 0 <= p[2] <= 1 for p in ndc):
-            stats["dropped_clip"] += 1
+            stats["dropped"] += 1
             continue
         scr = [to_screen(sc, p[0], p[1]) for p in ndc]
         zs = [p[2] for p in ndc]
@@ -65,7 +66,7 @@ def render(sc, front="ccw", colour="round", closer="smaller"):
 
         area = edge(P[0], P[1], *P[2])
         if area == 0:
-            stats["dropped_zero_area"] += 1
+            stats["culled_zero_area"] += 1
             continue
         ccw_ndc = area < 0  # y is flipped between NDC and screen
         if ccw_ndc != (front == "ccw"):

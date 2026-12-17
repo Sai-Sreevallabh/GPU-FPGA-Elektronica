@@ -77,7 +77,7 @@ def main():
         area2 = -((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
         area = area2 / 2
         if area2 == 0:
-            facing = "ZERO AREA (should be dropped)"
+            facing = "ZERO AREA (should be culled)"
         else:
             ccw = area2 > 0
             front = ccw == (args.front == "ccw")

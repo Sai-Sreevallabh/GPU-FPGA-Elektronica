@@ -6,9 +6,9 @@
 #
 # Triangle 0: three distinct vertices on one straight line (collinear).
 # Triangle 1: two identical vertices.
-# Tests: zero-area triangles are dropped before triangle setup (no divide by zero,
+# Tests: zero-area triangles are culled in triangle setup (no divide by zero,
 # no stray line of pixels).
-# Expected: only the small white control triangle is drawn; 2 triangles dropped.
+# Expected: only the small white control triangle is drawn; 2 triangles culled (zero area).
 RES 320 240
 CLEAR 40 40 40
 MVP

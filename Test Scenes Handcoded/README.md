@@ -6,6 +6,7 @@
 |---|---|
 | `scenes/` | Hand-made `.scene` test files ([Test scenes](#test-scenes)) |
 | `tools/` | Python scripts for checking scenes and comparing images ([Test-scene tools](#test-scene-tools)) |
+| `mem/` | `.mem` files for the hardware, made from the scenes by `tools/scene_to_mem.py` |
 | `out/` | Output images written by the tools (`.ppm` and `.png`) |
 
 ---
@@ -50,6 +51,7 @@ Tools for checking the hand-made test scenes in `scenes/` and comparing rendered
 | `ref_render.py` | Draws a `.scene` file into an image using exact arithmetic. This gives the expected output to compare the golden model against. |
 | `ppmdiff.py` | Compares two images and reports how many pixels differ and where, plus a diff image. |
 | `view.py` | Converts any `.ppm` to `.png` and opens it. |
+| `scene_to_mem.py` | Converts `.scene` files into the vertex `.mem` and header `_hdr.mem` files the hardware loads with `$readmemh`, then reads them back to verify. |
 
 Every image the tools write also gets a `.png` copy at 2x size, since Windows can't open
 `.ppm` files. Add `--show` to `ref_render.py` or `ppmdiff.py` to open it automatically.
@@ -249,3 +251,56 @@ python3 tools/view.py image.ppm [--no-open]
 
 **Role in verification:** it doesn't check anything. It is how you look at images the tools
 didn't make, such as the golden model's output.
+
+---
+
+### `scene_to_mem.py`: make the `.mem` files for the hardware
+
+```
+python3 tools/scene_to_mem.py scenes                  (every .scene in the folder)
+python3 tools/scene_to_mem.py scenes/01_rgb_triangle.scene [more files...] [-o folder]
+```
+
+For each scene it writes two files into `mem/` (or the folder given with `-o`):
+
+- **`<name>.mem`**: vertex data, one 192-bit word per vertex (48 hex digits per line),
+  3 lines per triangle, in file order. Bit layout, from the doc:
+
+  | Bits | Field |
+  |---|---|
+  | `[31:0]` | x (Q16.16, two's complement) |
+  | `[63:32]` | y |
+  | `[95:64]` | z |
+  | `[127:96]` | u |
+  | `[159:128]` | v |
+  | `[167:160]` | r |
+  | `[175:168]` | g |
+  | `[183:176]` | b |
+  | `[191:184]` | 0 |
+
+  `$readmemh` reads each line most significant digit first, so a line reads
+  `00 BB GG RR VVVVVVVV UUUUUUUU ZZZZZZZZ YYYYYYYY XXXXXXXX`.
+- **`<name>_hdr.mem`**: 18 lines of 32 bits (8 hex digits): the triangle count, the clear
+  colour as `0x00RRGGBB`, then the 16 MVP values row by row (row 0 first).
+
+Both files hold only hex digits, one word per line, with no comments, so any `$readmemh`
+(Vivado, Icarus, Verilator, cocotb) reads them the same way.
+
+After writing, it **reads both files back**, decodes every field and checks it against the
+`.scene` file, then prints `ok ... read back and verified` or `FAIL` with the problem.
+A scene that fails to parse is reported and the rest still convert.
+Exit code 0 if every scene converted and verified, 1 otherwise.
+
+Example, the first vertex of scene 01 (red, pixel (32, 217), z = 0.5):
+
+```
+000000ff 00000000 00000000 00008000 ffff3000 ffff3400      (spaces added here only)
+00 00 00 ff                                                 top byte, b, g, r
+            v = 0    u = 0    z = 0.5  y = -53248 x = -52224
+```
+
+**Role in verification:** it produces the hardware's input. The read-back check catches
+packing mistakes (field order, byte order, sign of negative coordinates) before the RTL
+team runs into them. The files were also loaded with `$readmemh` in Icarus Verilog and
+every field matched the `.scene` text.
+

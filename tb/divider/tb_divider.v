@@ -11,7 +11,8 @@
 //
 // Every group of tests runs twice: "ideal" (no stalls) and "stalled" (random
 // gaps before in_valid, random drops of out_ready, junk on the bus while
-// in_valid is low). Answers are checked against Verilog's own unsigned "/".
+// in_valid is low). Answers are checked with q*divisor <= dividend < (q+1)*divisor,
+// which needs only a multiply, not Verilog's "/".
 // It also checks the handshake: quotient must not change while out_valid=1
 // and out_ready=0, and in_ready must stay low until the answer is taken.
 
@@ -67,14 +68,14 @@ module tb_divider;
     endfunction
 
     task report_error(input [D_W-1:0] x, input [d_W-1:0] y,
-                      input [Q_W-1:0] got, input [Q_W-1:0] exp, input integer kind);
+                      input [Q_W-1:0] got, input [Q_W-1:0] prev, input integer kind);
         begin
             errors = errors + 1;
             if (errors <= 5) begin
                 $write("MISMATCH (%0s mode) ", stalled ? "stalled" : "ideal");
                 case (kind)
-                    0: $display("%0d / %0d : expected %0d, got %0d", x, y, exp, got);
-                    1: $display("%0d / %0d : quotient changed while waiting (%0d -> %0d)", x, y, exp, got);
+                    0: $display("%0d / %0d : got %0d, but got*divisor + remainder can't equal the dividend", x, y, got);
+                    1: $display("%0d / %0d : quotient changed while waiting (%0d -> %0d)", x, y, prev, got);
                     2: $display("%0d / %0d : in_ready high while an answer is waiting", x, y);
                     3: $display("%0d / %0d : timeout, no answer came out", x, y);
                 endcase
@@ -82,20 +83,42 @@ module tb_divider;
         end
     endtask
 
+    // q is the right answer to x / y exactly when  q*y <= x  and  x - q*y < y.
+    // Checked with a multiply instead of Verilog's "/", because some Icarus
+    // builds get "/" wrong on very wide numbers.
+    function correct(input [D_W-1:0] x, input [d_W-1:0] y, input [Q_W-1:0] q);
+        reg [D_W+d_W+Q_W:0] xw, yw, prod;
+        begin
+            xw = x;
+            yw = y;
+            prod = q;
+            prod = prod * yw;
+            correct = (prod <= xw) && ((xw - prod) < yw);
+        end
+    endfunction
+
+    // valid input: divisor not zero and the answer fits in Q_W bits (x < y * 2^Q_W)
+    function in_range(input [D_W-1:0] x, input [d_W-1:0] y);
+        reg [D_W+d_W+Q_W:0] xw, yw;
+        begin
+            xw = x;
+            yw = y;
+            in_range = (y != 0) && (xw < (yw << Q_W));
+        end
+    endfunction
+
     // Send one division, wait for the answer, check it.
     // Everything is driven and sampled on the falling edge, so values are stable.
     task divide(input [D_W-1:0] x, input [d_W-1:0] y);
-        reg   [D_W-1:0] expected;
         reg   [Q_W-1:0] held;
         integer         gap, waited;
         reg             take, done;
         begin
             // skip inputs the divider is not meant to handle
-            if (y == 0 || ((x / y) >> Q_W) != 0) begin
+            if (!in_range(x, y)) begin
                 skipped = skipped + 1;
             end else begin
                 tests    = tests + 1;
-                expected = x / y;
 
                 @(negedge clk);
 
@@ -143,8 +166,8 @@ module tb_divider;
                         take = stalled ? chance(2, 3) : 1;
                         out_ready = take;
                         if (take) begin
-                            if (quotient !== expected[Q_W-1:0])
-                                report_error(x, y, quotient, expected[Q_W-1:0], 0);
+                            if (!correct(x, y, quotient))
+                                report_error(x, y, quotient, 0, 0);
                             done = 1;
                         end
                         @(negedge clk);
